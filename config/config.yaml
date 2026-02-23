@@ -1,0 +1,28 @@
+groupes_surveilles:
+  - Remplacements Collège Victor Hugo
+  - Suppléances Lycée Pasteur
+  - REMONTADA COMME LES BARCELONAIS
+filtres:
+  jours_disponibles:
+    - lundi
+    - mardi
+    - mercredi
+    - jeudi
+    - vendredi
+  horaires_acceptes:
+    - debut: 07:00
+      fin: 18:00
+  mots_cles_requis:
+    - remplacement
+    - suppléance
+    - disponible
+    - urgent
+    - besoin
+  mots_cles_exclus:
+    - maternelle
+    - samedi
+    - dimanche
+reponse_automatique: Bonjour, je suis disponible et intéressé(e) par ce remplacement !
+notifications:
+  pushover_sound: siren
+  pushover_priority: 2

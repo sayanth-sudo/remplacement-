@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - WhatsApp Auto-Répondeur</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: #374151;
+      border-radius: 3px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #4b5563;
+      border-radius: 3px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+      background: #6b7280;
+    }
+    @keyframes pulse-green {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+      50% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+    }
+    .pulse-green {
+      animation: pulse-green 2s infinite;
+    }
+    /* Toggle Apple Style */
+    #system-toggle {
+      position: relative;
+      width: 52px;
+      height: 28px;
+      border-radius: 9999px;
+      background-color: #4b5563;
+      border: none;
+      cursor: pointer;
+      transition: background-color 200ms ease;
+    }
+    #system-toggle .toggle-knob {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 24px;
+      height: 24px;
+      background-color: white;
+      border-radius: 9999px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+      transition: transform 200ms ease;
+    }
+    #system-toggle.active {
+      background-color: #10b981;
+    }
+    #system-toggle.active .toggle-knob {
+      transform: translateX(24px);
+    }
+  </style>
+</head>
+<body class="min-h-screen text-gray-100">
+  <!-- Header -->
+  <header class="bg-gray-800/80 backdrop-blur border-b border-gray-700 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 bg-green-600 rounded-lg flex items-center justify-center">
+          <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold">WhatsApp Auto-Répondeur</h1>
+          <p class="text-xs text-gray-400">Dashboard de surveillance</p>
+        </div>
+      </div>
+
+      <!-- Toggle System + Status Badge -->
+      <div class="flex items-center gap-4">
+        <!-- Toggle Actif/Pause -->
+        <div class="flex items-center gap-3">
+          <span id="toggle-label" class="text-sm text-gray-400">Pause</span>
+          <button id="system-toggle" title="Activer/Désactiver les réponses automatiques">
+            <span class="toggle-knob"></span>
+          </button>
+        </div>
+
+        <!-- Status Badge -->
+        <div id="status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-700">
+          <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-yellow-500"></span>
+          <span id="status-text" class="text-sm font-medium">Connexion...</span>
+        </div>
+        <a href="/logout" class="text-gray-400 hover:text-white transition p-2 rounded-lg hover:bg-gray-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-4 space-y-4">
+    <!-- Top Row: QR Code + Conversations -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <!-- QR Code Panel -->
+      <div id="qr-panel" class="bg-gray-800 rounded-xl border border-gray-700 p-6">
+        <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
+          <svg class="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+          </svg>
+          QR Code
+        </h2>
+        <div id="qr-container" class="flex flex-col items-center justify-center min-h-[200px]">
+          <div id="qr-loading" class="text-center">
+            <div class="animate-spin w-8 h-8 border-2 border-green-500 border-t-transparent rounded-full mx-auto mb-3"></div>
+            <p class="text-gray-400 text-sm">En attente du QR code...</p>
+          </div>
+          <img id="qr-image" class="hidden max-w-[200px] rounded-lg" alt="QR Code">
+          <div id="qr-connected" class="hidden text-center">
+            <div class="w-16 h-16 bg-green-600 rounded-full flex items-center justify-center mx-auto mb-3 pulse-green">
+              <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+              </svg>
+            </div>
+            <p class="text-green-400 font-medium">WhatsApp connecté</p>
+          </div>
+        </div>
+        <p id="qr-hint" class="text-center text-gray-500 text-xs mt-4">
+          Scannez avec WhatsApp > Appareils connectés
+        </p>
+      </div>
+
+      <!-- Conversations List -->
+      <div class="lg:col-span-2 bg-gray-800 rounded-xl border border-gray-700 p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-semibold flex items-center gap-2">
+            <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z"/>
+            </svg>
+            Conversations
+            <span id="chat-count" class="text-sm font-normal text-gray-400">(0)</span>
+          </h2>
+          <button id="refresh-chats" class="text-gray-400 hover:text-white transition p-2 rounded-lg hover:bg-gray-700" title="Rafraîchir">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+          </button>
+        </div>
+        <div id="chats-container" class="space-y-2 max-h-[300px] overflow-y-auto scrollbar-thin pr-2">
+          <div id="chats-loading" class="text-center py-8">
+            <div class="animate-pulse text-gray-500">Chargement des conversations...</div>
+          </div>
+          <div id="chats-empty" class="hidden text-center py-8">
+            <p class="text-gray-500">Connectez WhatsApp pour voir vos conversations</p>
+          </div>
+          <div id="chats-list"></div>
+        </div>
+        <div class="mt-4 pt-4 border-t border-gray-700 flex justify-end">
+          <button id="save-chats" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-medium transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+            </svg>
+            Sauvegarder
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Feed -->
+    <div class="bg-gray-800 rounded-xl border border-gray-700 p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-semibold flex items-center gap-2">
+          <svg class="w-5 h-5 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+          Flux en direct
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+          </span>
+        </h2>
+        <button id="clear-feed" class="text-gray-400 hover:text-white text-sm transition">Effacer</button>
+      </div>
+      <div id="feed-container" class="space-y-2 max-h-[400px] overflow-y-auto scrollbar-thin pr-2">
+        <div id="feed-empty" class="text-center py-12 text-gray-500">
+          <svg class="w-12 h-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+          </svg>
+          <p>En attente de messages...</p>
+        </div>
+        <div id="feed-list"></div>
+      </div>
+    </div>
+
+    <!-- Configuration Panel -->
+    <div class="bg-gray-800 rounded-xl border border-gray-700 p-6">
+      <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
+        <svg class="w-5 h-5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        Configuration
+      </h2>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Jours disponibles -->
+        <div>
+          <label class="block text-sm font-medium text-gray-300 mb-2">Jours disponibles</label>
+          <div class="flex flex-wrap gap-2" id="days-container">
+            <label class="inline-flex items-center">
+              <input type="checkbox" value="lundi" class="day-checkbox sr-only peer">
+              <span class="px-3 py-1.5 rounded-lg bg-gray-700 peer-checked:bg-green-600 cursor-pointer transition text-sm">Lun</span>
+            </label>
+            <label class="inline-flex items-center">
+              <input type="checkbox" value="mardi" class="day-checkbox sr-only peer">
+              <span class="px-3 py-1.5 rounded-lg bg-gray-700 peer-checked:bg-green-600 cursor-pointer transition text-sm">Mar</span>
+            </label>
+            <label class="inline-flex items-center">
+              <input type="checkbox" value="mercredi" class="day-checkbox sr-only peer">
+              <span class="px-3 py-1.5 rounded-lg bg-gray-700 peer-checked:bg-green-600 cursor-pointer transition text-sm">Mer</span>
+            </label>
+            <label class="inline-flex items-center">
+              <input type="checkbox" value="jeudi" class="day-checkbox sr-only peer">
+              <span class="px-3 py-1.5 rounded-lg bg-gray-700 peer-checked:bg-green-600 cursor-pointer transition text-sm">Jeu</span>
+            </label>
+            <label class="inline-flex items-center">
+              <input type="checkbox" value="vendredi" class="day-checkbox sr-only peer">
+              <span class="px-3 py-1.5 rounded-lg bg-gray-700 peer-checked:bg-green-600 cursor-pointer transition text-sm">Ven</span>
+            </label>
+            <label class="inline-flex items-center">
+              <input type="checkbox" value="samedi" class="day-checkbox sr-only peer">
+              <span class="px-3 py-1.5 rounded-lg bg-gray-700 peer-checked:bg-green-600 cursor-pointer transition text-sm">Sam</span>
+            </label>
+            <label class="inline-flex items-center">
+              <input type="checkbox" value="dimanche" class="day-checkbox sr-only peer">
+              <span class="px-3 py-1.5 rounded-lg bg-gray-700 peer-checked:bg-green-600 cursor-pointer transition text-sm">Dim</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Horaires -->
+        <div>
+          <label class="block text-sm font-medium text-gray-300 mb-2">Horaires acceptés</label>
+          <div class="flex items-center gap-3">
+            <input type="time" id="time-start" value="07:00" class="bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+            <span class="text-gray-400">à</span>
+            <input type="time" id="time-end" value="18:00" class="bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+          </div>
+        </div>
+
+        <!-- Mots-clés requis -->
+        <div>
+          <label class="block text-sm font-medium text-gray-300 mb-2">Mots-clés requis (au moins un)</label>
+          <input type="text" id="keywords-required" placeholder="remplacement, suppléance, urgent"
+                 class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-green-500">
+          <p class="text-xs text-gray-500 mt-1">Séparez par des virgules</p>
+        </div>
+
+        <!-- Mots-clés exclus -->
+        <div>
+          <label class="block text-sm font-medium text-gray-300 mb-2">Mots-clés exclus</label>
+          <input type="text" id="keywords-excluded" placeholder="maternelle, samedi"
+                 class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-green-500">
+          <p class="text-xs text-gray-500 mt-1">Les messages contenant ces mots seront ignorés</p>
+        </div>
+
+        <!-- Réponse automatique -->
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-300 mb-2">Réponse automatique</label>
+          <textarea id="auto-response" rows="3" placeholder="Bonjour, je suis disponible et intéressé(e) par ce remplacement !"
+                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+        </div>
+      </div>
+
+      <div class="mt-6 pt-4 border-t border-gray-700 flex justify-end">
+        <button id="save-config" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-medium transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+          </svg>
+          Sauvegarder la configuration
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-gray-800 border border-gray-600 rounded-lg shadow-lg px-4 py-3 flex items-center gap-3">
+      <span id="toast-icon"></span>
+      <span id="toast-message" class="text-sm"></span>
+    </div>
+  </div>
+
+  <script>
+    // État local
+    let config = {};
+    let selectedChats = [];
+    let isSystemActive = true;
+
+    // Socket.IO
+    const socket = io();
+
+    // Éléments DOM
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const systemToggle = document.getElementById('system-toggle');
+    const toggleLabel = document.getElementById('toggle-label');
+    const qrLoading = document.getElementById('qr-loading');
+    const qrImage = document.getElementById('qr-image');
+    const qrConnected = document.getElementById('qr-connected');
+    const qrHint = document.getElementById('qr-hint');
+    const chatsLoading = document.getElementById('chats-loading');
+    const chatsEmpty = document.getElementById('chats-empty');
+    const chatsList = document.getElementById('chats-list');
+    const chatCount = document.getElementById('chat-count');
+    const feedEmpty = document.getElementById('feed-empty');
+    const feedList = document.getElementById('feed-list');
+
+    // Mise à jour du statut
+    function updateStatus(status) {
+      statusText.textContent = status === 'ready' ? 'Connecté' :
+                               status === 'disconnected' ? 'Déconnecté' :
+                               status === 'authenticated' ? 'Authentifié' : 'Connexion...';
+
+      statusDot.className = 'w-2.5 h-2.5 rounded-full ' + (
+        status === 'ready' ? 'bg-green-500' :
+        status === 'disconnected' ? 'bg-red-500' : 'bg-yellow-500'
+      );
+
+      // Gérer l'affichage QR
+      if (status === 'ready') {
+        qrLoading.classList.add('hidden');
+        qrImage.classList.add('hidden');
+        qrConnected.classList.remove('hidden');
+        qrHint.classList.add('hidden');
+      } else if (status === 'disconnected') {
+        qrLoading.classList.remove('hidden');
+        qrImage.classList.add('hidden');
+        qrConnected.classList.add('hidden');
+        qrHint.classList.remove('hidden');
+      }
+    }
+
+    // Mise à jour du toggle système
+    function updateSystemToggle(active) {
+      isSystemActive = active;
+      if (active) {
+        systemToggle.classList.add('active');
+        toggleLabel.textContent = 'Actif';
+        toggleLabel.classList.remove('text-gray-400');
+        toggleLabel.classList.add('text-emerald-400');
+      } else {
+        systemToggle.classList.remove('active');
+        toggleLabel.textContent = 'Pause';
+        toggleLabel.classList.remove('text-emerald-400');
+        toggleLabel.classList.add('text-gray-400');
+      }
+    }
+
+    // Clic sur le toggle
+    systemToggle.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/system/toggle', { method: 'POST' });
+        const data = await res.json();
+        updateSystemToggle(data.active);
+        showToast(data.active ? 'Système activé' : 'Système en pause', data.active ? 'success' : 'info');
+      } catch (err) {
+        showToast('Erreur: ' + err.message, 'error');
+      }
+    });
+
+    // État système via socket
+    socket.on('system:status', (active) => {
+      updateSystemToggle(active);
+    });
+
+    // Affichage QR code
+    socket.on('qr', (qrData) => {
+      qrLoading.classList.add('hidden');
+      qrImage.src = qrData;
+      qrImage.classList.remove('hidden');
+      qrConnected.classList.add('hidden');
+      qrHint.classList.remove('hidden');
+    });
+
+    // Mise à jour statut
+    socket.on('status', updateStatus);
+
+    // Liste des chats
+    socket.on('chats', (chats) => {
+      chatsLoading.classList.add('hidden');
+
+      if (!chats || chats.length === 0) {
+        chatsEmpty.classList.remove('hidden');
+        chatsList.innerHTML = '';
+        chatCount.textContent = '(0)';
+        return;
+      }
+
+      chatsEmpty.classList.add('hidden');
+      chatCount.textContent = `(${chats.length})`;
+
+      chatsList.innerHTML = chats.map(chat => `
+        <label class="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-700/50 cursor-pointer transition">
+          <input type="checkbox" value="${escapeHtml(chat.id)}" ${selectedChats.includes(chat.name) ? 'checked' : ''}
+                 class="chat-checkbox w-4 h-4 rounded bg-gray-700 border-gray-600 text-green-600 focus:ring-green-500 focus:ring-offset-gray-800">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-medium truncate">${escapeHtml(chat.name)}</span>
+              ${chat.isGroup ? '<span class="text-xs bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded">Groupe</span>' : ''}
+            </div>
+            ${chat.lastMessage ? `<p class="text-sm text-gray-500 truncate">${escapeHtml(chat.lastMessage)}</p>` : ''}
+          </div>
+        </label>
+      `).join('');
+
+      // Mettre à jour selectedChats quand on coche/décoche
+      document.querySelectorAll('.chat-checkbox').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const chatName = cb.parentElement.querySelector('.font-medium').textContent;
+          if (cb.checked) {
+            if (!selectedChats.includes(chatName)) selectedChats.push(chatName);
+          } else {
+            selectedChats = selectedChats.filter(n => n !== chatName);
+          }
+        });
+      });
+    });
+
+    // Nouveau message
+    socket.on('message', (msg) => {
+      feedEmpty.classList.add('hidden');
+      addMessageToFeed(msg);
+    });
+
+    // Messages existants
+    socket.on('messages', (messages) => {
+      if (messages && messages.length > 0) {
+        feedEmpty.classList.add('hidden');
+        feedList.innerHTML = '';
+        messages.forEach(msg => addMessageToFeed(msg));
+      }
+    });
+
+    // Configuration
+    socket.on('config', (cfg) => {
+      config = cfg;
+      loadConfigToUI(cfg);
+    });
+
+    function addMessageToFeed(msg) {
+      const time = new Date(msg.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+      const statusIcon = msg.status === 'matched' ? '<span class="text-green-500">&#x2705;</span> Correspondant - Réponse envoyée' :
+                         msg.status === 'filtered' ? '<span class="text-yellow-500">&#x26A0;</span> Filtré - ' + escapeHtml(msg.reason || '') :
+                         msg.status === 'skipped' ? '<span class="text-gray-500">&#x23ED;</span> Ignoré - Non surveillé' :
+                         msg.status === 'paused' ? '<span class="text-orange-500">&#x23F8;</span> Pause - Système désactivé' :
+                         '<span class="text-blue-500">&#x1F4E8;</span> Reçu';
+
+      const html = `
+        <div class="p-3 rounded-lg bg-gray-700/30 border border-gray-700">
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-xs text-gray-500">${time}</span>
+                <span class="font-medium text-sm">${escapeHtml(msg.chatName || 'Inconnu')}</span>
+                ${msg.sender ? `<span class="text-gray-500 text-sm">- ${escapeHtml(msg.sender)}</span>` : ''}
+              </div>
+              <p class="text-sm text-gray-300 break-words">${escapeHtml((msg.body || '').substring(0, 200))}${(msg.body || '').length > 200 ? '...' : ''}</p>
+              <div class="mt-2 text-xs">${statusIcon}</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      feedList.insertAdjacentHTML('afterbegin', html);
+
+      // Garder max 50 messages
+      while (feedList.children.length > 50) {
+        feedList.removeChild(feedList.lastChild);
+      }
+    }
+
+    function loadConfigToUI(cfg) {
+      // Jours
+      const days = cfg.filtres?.jours_disponibles || [];
+      document.querySelectorAll('.day-checkbox').forEach(cb => {
+        cb.checked = days.includes(cb.value);
+      });
+
+      // Horaires
+      const horaires = cfg.filtres?.horaires_acceptes?.[0];
+      if (horaires) {
+        document.getElementById('time-start').value = horaires.debut || '07:00';
+        document.getElementById('time-end').value = horaires.fin || '18:00';
+      }
+
+      // Mots-clés
+      document.getElementById('keywords-required').value = (cfg.filtres?.mots_cles_requis || []).join(', ');
+      document.getElementById('keywords-excluded').value = (cfg.filtres?.mots_cles_exclus || []).join(', ');
+
+      // Réponse
+      document.getElementById('auto-response').value = cfg.reponse_automatique || '';
+
+      // Conversations surveillées
+      selectedChats = cfg.groupes_surveilles || [];
+    }
+
+    function getConfigFromUI() {
+      // Jours
+      const days = Array.from(document.querySelectorAll('.day-checkbox:checked')).map(cb => cb.value);
+
+      // Horaires
+      const timeStart = document.getElementById('time-start').value;
+      const timeEnd = document.getElementById('time-end').value;
+
+      // Mots-clés
+      const keywordsRequired = document.getElementById('keywords-required').value
+        .split(',').map(s => s.trim()).filter(Boolean);
+      const keywordsExcluded = document.getElementById('keywords-excluded').value
+        .split(',').map(s => s.trim()).filter(Boolean);
+
+      // Réponse
+      const autoResponse = document.getElementById('auto-response').value;
+
+      return {
+        groupes_surveilles: selectedChats,
+        filtres: {
+          jours_disponibles: days,
+          horaires_acceptes: [{ debut: timeStart, fin: timeEnd }],
+          mots_cles_requis: keywordsRequired,
+          mots_cles_exclus: keywordsExcluded
+        },
+        reponse_automatique: autoResponse,
+        notifications: config.notifications || {}
+      };
+    }
+
+    // Sauvegarder config
+    document.getElementById('save-config').addEventListener('click', async () => {
+      const newConfig = getConfigFromUI();
+
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newConfig)
+        });
+
+        if (res.ok) {
+          showToast('Configuration sauvegardée', 'success');
+        } else {
+          throw new Error('Erreur serveur');
+        }
+      } catch (err) {
+        showToast('Erreur: ' + err.message, 'error');
+      }
+    });
+
+    // Sauvegarder les chats sélectionnés
+    document.getElementById('save-chats').addEventListener('click', async () => {
+      const newConfig = { ...config, groupes_surveilles: selectedChats };
+
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newConfig)
+        });
+
+        if (res.ok) {
+          config = newConfig;
+          showToast(`${selectedChats.length} conversation(s) surveillée(s)`, 'success');
+        } else {
+          throw new Error('Erreur serveur');
+        }
+      } catch (err) {
+        showToast('Erreur: ' + err.message, 'error');
+      }
+    });
+
+    // Rafraîchir les chats
+    document.getElementById('refresh-chats').addEventListener('click', () => {
+      socket.emit('refresh:chats');
+      showToast('Actualisation des conversations...', 'info');
+    });
+
+    // Effacer le flux
+    document.getElementById('clear-feed').addEventListener('click', () => {
+      feedList.innerHTML = '';
+      feedEmpty.classList.remove('hidden');
+    });
+
+    // Toast notification
+    function showToast(message, type = 'info') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toast-icon');
+      const msg = document.getElementById('toast-message');
+
+      icon.innerHTML = type === 'success' ? '<span class="text-green-500">&#x2705;</span>' :
+                       type === 'error' ? '<span class="text-red-500">&#x274C;</span>' :
+                       '<span class="text-blue-500">&#x2139;</span>';
+      msg.textContent = message;
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+        toast.classList.remove('translate-y-0', 'opacity-100');
+      }, 3000);
+    }
+
+    // Échapper HTML
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text || '';
+      return div.innerHTML;
+    }
+
+    // Charger les données initiales
+    fetch('/api/config')
+      .then(r => r.json())
+      .then(cfg => {
+        config = cfg;
+        loadConfigToUI(cfg);
+      })
+      .catch(console.error);
+
+    // Charger l'état du système
+    fetch('/api/system/status')
+      .then(r => r.json())
+      .then(data => {
+        updateSystemToggle(data.active);
+      })
+      .catch(console.error);
+  </script>
+</body>
+</html>
